@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.KeyboardDoubleArrowUp
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -207,6 +208,49 @@ class SeriesDetailViewModel @Inject constructor(
                 _state.update { s ->
                     val updatedBooks = s.books.map { book ->
                         if (book.id in selectedIds) {
+                            book.copy(
+                                readProgress = ReadProgress(
+                                    bookId = book.id,
+                                    page = (book.pageCount - 1).coerceAtLeast(0),
+                                    completed = true,
+                                ),
+                            )
+                        } else book
+                    }
+                    s.copy(books = updatedBooks, isSelectMode = false, selectedBookIds = emptySet())
+                }
+            } catch (_: Exception) {
+                // Ignore errors silently for now
+            }
+        }
+    }
+
+    /**
+     * Mark [bookId] and every earlier book (by number) as read — "read up to here".
+     * The quick way to catch up the first N chapters without hand-selecting each.
+     */
+    fun markUpToHere(bookId: String) {
+        viewModelScope.launch {
+            try {
+                val server = serverRepo.getActive() ?: return@launch
+                val mediaServer = registry.get(server)
+                val ordered = _state.value.books.sortedBy { it.number ?: Int.MAX_VALUE }
+                val idx = ordered.indexOfFirst { it.id == bookId }
+                if (idx < 0) return@launch
+                val targetIds = ordered.take(idx + 1).map { it.id }.toSet()
+                ordered.take(idx + 1).forEach { book ->
+                    mediaServer.updateProgress(
+                        bookId = book.id,
+                        progress = ReadProgress(
+                            bookId = book.id,
+                            page = (book.pageCount - 1).coerceAtLeast(0),
+                            completed = true,
+                        ),
+                    )
+                }
+                _state.update { s ->
+                    val updatedBooks = s.books.map { book ->
+                        if (book.id in targetIds) {
                             book.copy(
                                 readProgress = ReadProgress(
                                     bookId = book.id,
@@ -548,23 +592,36 @@ fun SeriesDetailScreen(
                     .padding(16.dp)
                     .fillMaxWidth(),
             ) {
-                Row(
-                    Modifier.padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = { viewModel.markSelectedRead() },
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Icon(Icons.Rounded.DoneAll, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Mark read")
+                Column(Modifier.padding(8.dp)) {
+                    // "Read up to here" — only unambiguous with a single anchor book selected.
+                    if (state.selectedBookIds.size == 1) {
+                        val anchorId = state.selectedBookIds.first()
+                        FilledTonalButton(
+                            onClick = { viewModel.markUpToHere(anchorId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp),
+                        ) {
+                            Icon(Icons.Rounded.KeyboardDoubleArrowUp, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Mark this & all earlier as read")
+                        }
                     }
-                    FilledTonalButton(onClick = { viewModel.downloadSelected() }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.DownloadForOffline, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Download")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { viewModel.markSelectedRead() },
+                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = onAccent),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(Icons.Rounded.DoneAll, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Mark read")
+                        }
+                        FilledTonalButton(onClick = { viewModel.downloadSelected() }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.DownloadForOffline, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Download")
+                        }
                     }
                 }
             }
