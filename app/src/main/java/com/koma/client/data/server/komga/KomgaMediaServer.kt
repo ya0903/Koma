@@ -84,7 +84,7 @@ class KomgaMediaServer(
         }
         // Load first page; pagination support via Paging3 is deferred
         val page = api.getSeries(
-            libraryId = libraryId,
+            libraryId = libraryId.ifBlank { null },
             readStatus = readStatus,
             sort = sort,
             page = 0,
@@ -125,7 +125,8 @@ class KomgaMediaServer(
         api.updateReadProgress(
             bookId,
             KomgaReadProgressUpdateDto(
-                page = progress.page,
+                // Komga pages are 1-based and validated @Positive.
+                page = progress.page + 1,
                 completed = progress.completed,
             ),
         )
@@ -162,6 +163,10 @@ class KomgaMediaServer(
 
     override suspend fun recentlyReadBooks(libraryId: String?): List<Book> {
         return api.getBooks(libraryId = libraryId, readStatus = "READ", sort = "readProgress.readDate,desc", size = 20).content.map { it.toDomain(id, baseUrl) }
+    }
+
+    override suspend fun keepReadingBooks(libraryId: String?): List<Book> {
+        return api.getBooks(libraryId = libraryId, readStatus = "IN_PROGRESS", sort = "readProgress.readDate,desc", size = 20).content.map { it.toDomain(id, baseUrl) }
     }
 
     override suspend fun libraryStats(libraryId: String?): LibraryStats {

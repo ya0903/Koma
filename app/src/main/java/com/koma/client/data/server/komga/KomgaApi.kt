@@ -24,7 +24,7 @@ interface KomgaApi {
     @GET("api/v1/series")
     suspend fun getSeries(
         @Query("library_id") libraryId: String? = null,
-        @Query("status") readStatus: String? = null,
+        @Query("read_status") readStatus: String? = null,
         @Query("sort") sort: String? = null,
         @Query("search") search: String? = null,
         @Query("page") page: Int = 0,

@@ -47,7 +47,16 @@ fun KomaNavHost() {
             )
         }
         composable(Routes.IMAGE_READER) {
-            ImageReaderScreen(onBack = { navController.popBackStack() })
+            ImageReaderScreen(
+                onBack = { navController.popBackStack() },
+                onOpenBook = { bookId, mediaType ->
+                    // Swap the current reader for the next/previous book.
+                    val route = if (mediaType == MediaType.EPUB) Routes.epubReader(bookId) else Routes.imageReader(bookId)
+                    navController.navigate(route) {
+                        popUpTo(Routes.IMAGE_READER) { inclusive = true }
+                    }
+                },
+            )
         }
         composable(Routes.EPUB_READER) {
             EpubReaderScreen(onBack = { navController.popBackStack() })

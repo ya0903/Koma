@@ -45,6 +45,9 @@ interface MediaServer {
     suspend fun recentlyReleasedBooks(libraryId: String? = null): List<Book>
     suspend fun recentlyReadBooks(libraryId: String? = null): List<Book>
 
+    /** Books with progress that are not finished, most recently read first. */
+    suspend fun keepReadingBooks(libraryId: String? = null): List<Book> = emptyList()
+
     /** Returns series count and book count for the given library (null = all libraries). */
     suspend fun libraryStats(libraryId: String?): LibraryStats
 

@@ -57,9 +57,10 @@ fun KomgaBookDto.toDomain(serverId: String, baseUrl: String): Book {
     )
 }
 
+/** Komga read-progress pages are 1-based (`@Positive`); Koma pages are 0-based. */
 fun KomgaReadProgressDto.toDomain(bookId: String) = ReadProgress(
     bookId = bookId,
-    page = page,
+    page = (page - 1).coerceAtLeast(0),
     completed = completed,
 )
 
