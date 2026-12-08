@@ -2,6 +2,9 @@ package com.koma.client.ui.auth
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,7 +90,7 @@ class AddServerViewModel @Inject constructor(
 
     fun selectType(type: MediaServerType) = _uiState.update { it.copy(selectedType = type, testResult = null) }
     fun updateUrl(url: String) = _uiState.update { it.copy(url = url, testResult = null) }
-    fun updateUsername(u: String) = _uiState.update { it.copy(username = u, testResult = null) }
+    fun updateUsername(u: String) = _uiState.update { it.copy(username = u.trim(), testResult = null) }
     fun updatePassword(p: String) = _uiState.update { it.copy(password = p, testResult = null) }
     fun updateDisplayName(n: String) = _uiState.update { it.copy(displayName = n) }
 
@@ -267,6 +270,11 @@ fun AddServerScreen(
                         shape = fieldShape,
                         colors = filledFieldColors,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrect = false,
+                        ),
                         label = { Text(stringResource(R.string.add_server_username_label)) },
                         leadingIcon = {
                             Icon(
@@ -285,6 +293,11 @@ fun AddServerScreen(
                         shape = fieldShape,
                         colors = filledFieldColors,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrect = false,
+                        ),
                         label = { Text(stringResource(R.string.add_server_password_label)) },
                         visualTransformation = PasswordVisualTransformation(),
                         leadingIcon = {
