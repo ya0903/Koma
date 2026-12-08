@@ -15,7 +15,7 @@ import retrofit2.http.Query
 
 interface KomgaApi {
 
-    @GET("api/v1/users/me")
+    @GET("api/v2/users/me")
     suspend fun getMe(): KomgaUserDto
 
     @GET("api/v1/libraries")

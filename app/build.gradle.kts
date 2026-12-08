@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -5,6 +7,26 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
+}
+
+// Release signing. CI passes KOMA_* env vars; locally, point KOMA_KEYSTORE_PROPERTIES (or a
+// gitignored keystore.properties in the project root) at storeFile/storePassword/keyAlias/keyPassword.
+val releaseSigning: Map<String, String>? = run {
+    val env = System.getenv()
+    if (!env["KOMA_KEYSTORE_PATH"].isNullOrBlank()) {
+        mapOf(
+            "storeFile" to env.getValue("KOMA_KEYSTORE_PATH"),
+            "storePassword" to env["KOMA_KEYSTORE_PASSWORD"].orEmpty(),
+            "keyAlias" to env["KOMA_KEY_ALIAS"].orEmpty(),
+            "keyPassword" to env["KOMA_KEY_PASSWORD"].orEmpty(),
+        )
+    } else {
+        val f = env["KOMA_KEYSTORE_PROPERTIES"]?.let { file(it) } ?: rootProject.file("keystore.properties")
+        if (f.exists()) {
+            val p = Properties().apply { f.inputStream().use { load(it) } }
+            p.stringPropertyNames().associateWith { p.getProperty(it) }
+        } else null
+    }
 }
 
 android {
@@ -15,14 +37,26 @@ android {
         applicationId = "com.koma.client"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.1.8"
+        versionCode = 9
+        versionName = "0.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("storeFile"))
+                storePassword = releaseSigning.getValue("storePassword")
+                keyAlias = releaseSigning.getValue("keyAlias")
+                keyPassword = releaseSigning.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

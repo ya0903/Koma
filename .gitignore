@@ -24,3 +24,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Kotlin compiler cache
+.kotlin/
