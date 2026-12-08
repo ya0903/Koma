@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -639,12 +640,21 @@ private fun ImageReaderContent(
             }
         }
 
-        // First-open hint showing where the tap zones are.
-        var showHint by remember { mutableStateOf(cfg.showTapHint && cfg.tapZones != TapZoneLayout.DISABLED) }
-        LaunchedEffect(showHint) {
-            if (showHint) {
+        // One-time hint pointing out the tap zones. It shows once, then disables itself so it
+        // doesn't flash on every open; re-enable it from Reader settings to see it again.
+        // cfg.showTapHint defaults to true, and the stored value loads asynchronously after the
+        // first frame — so we wait briefly, read the *loaded* value, decide once (key = Unit, so
+        // persisting the pref can't cancel us mid-show), then persist false.
+        val currentCfg by rememberUpdatedState(cfg)
+        var showHint by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(350)
+            val c = currentCfg
+            if (c.showTapHint && c.tapZones != TapZoneLayout.DISABLED) {
+                showHint = true
                 delay(1800)
                 showHint = false
+                viewModel.setShowTapHint(false)
             }
         }
         AnimatedVisibility(showHint, enter = fadeIn(), exit = fadeOut()) {

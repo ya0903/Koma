@@ -149,7 +149,7 @@ fun ReaderSettingsSheet(
                     onSelect = onTapZonesChange,
                 )
                 ToggleRow("Invert tap zones", "Swap the previous / next sides", config.invertTaps, onInvertTapsChange)
-                ToggleRow("Show zones on open", "Briefly highlight the tap zones", config.showTapHint, onShowTapHintChange)
+                ToggleRow("Show the tap-zone guide", "Highlights where to tap. Shows once next time you open a book.", config.showTapHint, onShowTapHintChange)
             }
 
             Group("Background") {
