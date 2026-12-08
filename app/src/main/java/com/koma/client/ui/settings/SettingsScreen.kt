@@ -98,6 +98,7 @@ object AppPrefsKeys {
     val THEME = stringPreferencesKey("theme_mode")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val AUTO_UPDATE_CHECK = booleanPreferencesKey("auto_update_check")
+    val INCLUDE_PREVIEWS = booleanPreferencesKey("include_previews")
 }
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -110,6 +111,14 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val autoUpdateCheck: Boolean = false,
+    val includePreviews: Boolean = false,
+)
+
+private data class AppPrefsSnapshot(
+    val theme: ThemeMode,
+    val dynamicColor: Boolean,
+    val autoUpdate: Boolean,
+    val includePreviews: Boolean,
 )
 
 @HiltViewModel
@@ -171,7 +180,8 @@ class SettingsViewModel @Inject constructor(
             val theme = prefs[AppPrefsKeys.THEME]?.let { ThemeMode.valueOf(it) } ?: ThemeMode.SYSTEM
             val dynamic = prefs[AppPrefsKeys.DYNAMIC_COLOR] ?: false
             val autoUpdate = prefs[AppPrefsKeys.AUTO_UPDATE_CHECK] ?: false
-            Triple(theme, dynamic, autoUpdate)
+            val includePreviews = prefs[AppPrefsKeys.INCLUDE_PREVIEWS] ?: false
+            AppPrefsSnapshot(theme, dynamic, autoUpdate, includePreviews)
         },
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -182,16 +192,16 @@ class SettingsViewModel @Inject constructor(
         val layout = values[2] as PageLayout
         @Suppress("UNCHECKED_CAST")
         val screenOn = values[3] as Boolean
-        @Suppress("UNCHECKED_CAST")
-        val appPrefs = values[4] as Triple<ThemeMode, Boolean, Boolean>
+        val appPrefs = values[4] as AppPrefsSnapshot
         SettingsUiState(
             fitMode = fitMode,
             readingDirection = direction,
             pageLayout = layout,
             keepScreenOn = screenOn,
-            themeMode = appPrefs.first,
-            dynamicColor = appPrefs.second,
-            autoUpdateCheck = appPrefs.third,
+            themeMode = appPrefs.theme,
+            dynamicColor = appPrefs.dynamicColor,
+            autoUpdateCheck = appPrefs.autoUpdate,
+            includePreviews = appPrefs.includePreviews,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
 
@@ -268,6 +278,12 @@ class SettingsViewModel @Inject constructor(
             } else {
                 workManager.cancelUniqueWork("auto_update_check")
             }
+        }
+    }
+
+    fun setIncludePreviews(enabled: Boolean) {
+        viewModelScope.launch {
+            context.appPrefsDataStore.edit { it[AppPrefsKeys.INCLUDE_PREVIEWS] = enabled }
         }
     }
 }
@@ -463,7 +479,7 @@ fun SettingsScreen(
                     when {
                         checkingUpdate -> Text("Checking…", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
                         updateInfo?.available == true -> Text(
-                            "New version: v${updateInfo!!.latestVersion}",
+                            "New version: v${updateInfo!!.latestVersion}" + if (updateInfo!!.prerelease) " (preview)" else "",
                             color = MaterialTheme.colorScheme.tertiary,
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -486,6 +502,12 @@ fun SettingsScreen(
                 }
             }
             SwitchRow("Auto-check daily", null, state.autoUpdateCheck, onChange = viewModel::setAutoUpdateCheck)
+            SwitchRow(
+                "Include preview builds",
+                "Get early beta versions before they're released. May be less stable.",
+                state.includePreviews,
+                onChange = viewModel::setIncludePreviews,
+            )
         }
 
         // ---------------- About ----------------
