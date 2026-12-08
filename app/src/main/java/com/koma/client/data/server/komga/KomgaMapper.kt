@@ -1,12 +1,16 @@
 package com.koma.client.data.server.komga
 
 import com.koma.client.data.server.komga.dto.KomgaBookDto
+import com.koma.client.data.server.komga.dto.KomgaCollectionDto
 import com.koma.client.data.server.komga.dto.KomgaLibraryDto
+import com.koma.client.data.server.komga.dto.KomgaReadListDto
 import com.koma.client.data.server.komga.dto.KomgaReadProgressDto
 import com.koma.client.data.server.komga.dto.KomgaSeriesDto
 import com.koma.client.domain.model.Book
+import com.koma.client.domain.model.Collection
 import com.koma.client.domain.model.Library
 import com.koma.client.domain.model.MediaType
+import com.koma.client.domain.model.ReadList
 import com.koma.client.domain.model.ReadProgress
 import com.koma.client.domain.model.Series
 
@@ -56,6 +60,25 @@ fun KomgaBookDto.toDomain(serverId: String, baseUrl: String): Book {
         readProgress = readProgress?.toDomain(id),
     )
 }
+
+fun KomgaReadListDto.toDomain(serverId: String, baseUrl: String) = ReadList(
+    id = id,
+    serverId = serverId,
+    name = name,
+    summary = summary,
+    bookCount = bookIds.size,
+    ordered = ordered,
+    thumbUrl = "${baseUrl.trimEnd('/')}/api/v1/readlists/$id/thumbnail",
+)
+
+fun KomgaCollectionDto.toDomain(serverId: String, baseUrl: String) = Collection(
+    id = id,
+    serverId = serverId,
+    name = name,
+    seriesCount = seriesIds.size,
+    ordered = ordered,
+    thumbUrl = "${baseUrl.trimEnd('/')}/api/v1/collections/$id/thumbnail",
+)
 
 /** Komga read-progress pages are 1-based (`@Positive`); Koma pages are 0-based. */
 fun KomgaReadProgressDto.toDomain(bookId: String) = ReadProgress(

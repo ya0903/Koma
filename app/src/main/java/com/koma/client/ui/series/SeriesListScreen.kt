@@ -3,6 +3,18 @@ package com.koma.client.ui.series
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material3.Button
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.koma.client.ui.theme.OverlineStyle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +37,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
@@ -122,12 +136,30 @@ class SeriesListViewModel @Inject constructor(
     val appearance: StateFlow<AppearanceState> =
         appearancePrefs.state.stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceState())
 
+    private val _genres = MutableStateFlow<List<String>>(emptyList())
+    val genres: StateFlow<List<String>> = _genres.asStateFlow()
+
+    private val _publishers = MutableStateFlow<List<String>>(emptyList())
+    val publishers: StateFlow<List<String>> = _publishers.asStateFlow()
+
     private var currentFilter = SeriesFilter()
     private var loadJob: Job? = null
 
     init {
         loadLibraries()
+        loadFacets()
         load()
+    }
+
+    private fun loadFacets() {
+        viewModelScope.launch {
+            runCatching {
+                val server = serverRepo.getActive() ?: return@launch
+                val ms = registry.get(server)
+                _genres.value = ms.availableGenres()
+                _publishers.value = ms.availablePublishers()
+            }
+        }
     }
 
     fun setFilter(filter: SeriesFilter) {
@@ -192,6 +224,8 @@ class SeriesListViewModel @Inject constructor(
 fun SeriesListScreen(
     onSeriesClick: (seriesId: String) -> Unit,
     onBack: (() -> Unit)? = null,
+    onOpenCollections: (() -> Unit)? = null,
+    onOpenReadLists: (() -> Unit)? = null,
     viewModel: SeriesListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -199,9 +233,12 @@ fun SeriesListScreen(
     val libraryId by viewModel.libraryId.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val genres by viewModel.genres.collectAsStateWithLifecycle()
+    val publishers by viewModel.publishers.collectAsStateWithLifecycle()
     var searchQuery by remember { mutableStateOf("") }
     var isSearchVisible by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
+    var filterSheet by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     val currentFilter = (state as? SeriesListUiState.Loaded)?.filter ?: SeriesFilter()
@@ -238,22 +275,37 @@ fun SeriesListScreen(
                     }
                 },
                 actions = {
+                    if (onOpenCollections != null) {
+                        IconButton(onClick = onOpenCollections) {
+                            Icon(Icons.Rounded.Dashboard, "Collections")
+                        }
+                    }
+                    if (onOpenReadLists != null) {
+                        IconButton(onClick = onOpenReadLists) {
+                            Icon(Icons.AutoMirrored.Rounded.ListAlt, "Read lists")
+                        }
+                    }
                     IconButton(onClick = {
                         isSearchVisible = !isSearchVisible
                         if (!isSearchVisible) searchQuery = ""
                     }) {
                         Icon(if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search, "Search")
                     }
+                    if (genres.isNotEmpty() || publishers.isNotEmpty()) {
+                        IconButton(onClick = { filterSheet = true }) {
+                            Icon(
+                                Icons.Rounded.FilterList,
+                                "Filter",
+                                tint = if (currentFilter.hasFacets) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                            )
+                        }
+                    }
                     Box {
                         IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
                         DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            listOf(
-                                SeriesSort.TITLE to "Title",
-                                SeriesSort.DATE_ADDED to "Recently added",
-                                SeriesSort.LAST_READ to "Recently updated",
-                            ).forEach { (sort, label) ->
+                            SeriesSort.entries.forEach { sort ->
                                 DropdownMenuItem(
-                                    text = { Text(label) },
+                                    text = { Text(sort.label) },
                                     trailingIcon = {
                                         if (currentFilter.sortBy == sort) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                                     },
@@ -282,6 +334,19 @@ fun SeriesListScreen(
             )
         },
     ) { padding ->
+        if (filterSheet) {
+            SeriesFilterSheet(
+                genres = genres,
+                publishers = publishers,
+                selectedGenre = currentFilter.genre,
+                selectedPublisher = currentFilter.publisher,
+                onApply = { genre, publisher ->
+                    viewModel.setFilter(currentFilter.copy(genre = genre, publisher = publisher))
+                    filterSheet = false
+                },
+                onDismiss = { filterSheet = false },
+            )
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -481,6 +546,67 @@ private fun SeriesListRow(series: Series, onClick: () -> Unit) {
                     .clip(RoundedCornerShape(50))
                     .background(MaterialTheme.colorScheme.tertiary),
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SeriesFilterSheet(
+    genres: List<String>,
+    publishers: List<String>,
+    selectedGenre: String?,
+    selectedPublisher: String?,
+    onApply: (genre: String?, publisher: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var genre by remember { mutableStateOf(selectedGenre) }
+    var publisher by remember { mutableStateOf(selectedPublisher) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Filter", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = { genre = null; publisher = null }) { Text("Clear") }
+            }
+            if (publishers.isNotEmpty()) {
+                Text("PUBLISHER", style = OverlineStyle, color = MaterialTheme.colorScheme.primary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    publishers.forEach { p ->
+                        FilterChip(
+                            selected = publisher == p,
+                            onClick = { publisher = if (publisher == p) null else p },
+                            label = { Text(p) },
+                        )
+                    }
+                }
+            }
+            if (genres.isNotEmpty()) {
+                Text("GENRE", style = OverlineStyle, color = MaterialTheme.colorScheme.primary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    genres.forEach { g ->
+                        FilterChip(
+                            selected = genre == g,
+                            onClick = { genre = if (genre == g) null else g },
+                            label = { Text(g.replaceFirstChar { it.uppercase() }) },
+                        )
+                    }
+                }
+            }
+            Button(
+                onClick = { onApply(genre, publisher) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Show results") }
         }
     }
 }

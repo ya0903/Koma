@@ -70,6 +70,11 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import android.net.Uri
+import com.koma.client.ui.collections.CollectionDetailScreen
+import com.koma.client.ui.collections.CollectionsScreen
+import com.koma.client.ui.readlists.ReadListDetailScreen
+import com.koma.client.ui.readlists.ReadListsScreen
 import com.koma.client.data.server.MediaServerRegistry
 import com.koma.client.domain.model.Book
 import com.koma.client.domain.model.MediaType
@@ -451,10 +456,38 @@ private fun LibraryTabNav(
             SeriesListScreen(
                 onSeriesClick = { seriesId -> navController.navigate("library_series_detail/$seriesId") },
                 onBack = null,
+                onOpenCollections = { navController.navigate("collections") },
+                onOpenReadLists = { navController.navigate("readlists") },
             )
         }
         composable("library_series_detail/{seriesId}") {
             SeriesDetailScreen(
+                onBookClick = { bookId, mediaType -> onOpenReader(bookId, mediaType) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable("collections") {
+            CollectionsScreen(
+                onOpenCollection = { id, name -> navController.navigate("collection/$id/${Uri.encode(name)}") },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable("collection/{collectionId}/{name}") { entry ->
+            CollectionDetailScreen(
+                title = Uri.decode(entry.arguments?.getString("name").orEmpty()),
+                onSeriesClick = { seriesId -> navController.navigate("library_series_detail/$seriesId") },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable("readlists") {
+            ReadListsScreen(
+                onOpenReadList = { id, name -> navController.navigate("readlist/$id/${Uri.encode(name)}") },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable("readlist/{readListId}/{name}") { entry ->
+            ReadListDetailScreen(
+                title = Uri.decode(entry.arguments?.getString("name").orEmpty()),
                 onBookClick = { bookId, mediaType -> onOpenReader(bookId, mediaType) },
                 onBack = { navController.popBackStack() },
             )
