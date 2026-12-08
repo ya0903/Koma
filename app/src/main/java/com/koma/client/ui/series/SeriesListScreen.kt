@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -238,6 +239,7 @@ fun SeriesListScreen(
     var searchQuery by remember { mutableStateOf("") }
     var isSearchVisible by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
+    var moreMenu by remember { mutableStateOf(false) }
     var filterSheet by remember { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
@@ -264,6 +266,8 @@ fun SeriesListScreen(
                         Text(
                             if (onBack == null) "Library" else libraries.firstOrNull { it.id == libraryId }?.name ?: "All series",
                             style = MaterialTheme.typography.headlineSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         (state as? SeriesListUiState.Loaded)?.let {
                             Text(
@@ -275,30 +279,11 @@ fun SeriesListScreen(
                     }
                 },
                 actions = {
-                    if (onOpenCollections != null) {
-                        IconButton(onClick = onOpenCollections) {
-                            Icon(Icons.Rounded.Dashboard, "Collections")
-                        }
-                    }
-                    if (onOpenReadLists != null) {
-                        IconButton(onClick = onOpenReadLists) {
-                            Icon(Icons.AutoMirrored.Rounded.ListAlt, "Read lists")
-                        }
-                    }
                     IconButton(onClick = {
                         isSearchVisible = !isSearchVisible
                         if (!isSearchVisible) searchQuery = ""
                     }) {
                         Icon(if (isSearchVisible) Icons.Rounded.Close else Icons.Rounded.Search, "Search")
-                    }
-                    if (genres.isNotEmpty() || publishers.isNotEmpty()) {
-                        IconButton(onClick = { filterSheet = true }) {
-                            Icon(
-                                Icons.Rounded.FilterList,
-                                "Filter",
-                                tint = if (currentFilter.hasFacets) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                            )
-                        }
                     }
                     Box {
                         IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
@@ -329,6 +314,56 @@ fun SeriesListScreen(
                             },
                             contentDescription = "View: ${viewMode.label}",
                         )
+                    }
+                    val hasFilterSheet = genres.isNotEmpty() || publishers.isNotEmpty()
+                    if (onOpenCollections != null || onOpenReadLists != null || hasFilterSheet) {
+                        Box {
+                            IconButton(onClick = { moreMenu = true }) {
+                                Icon(
+                                    Icons.Rounded.MoreVert,
+                                    "More",
+                                    tint = if (currentFilter.hasFacets) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                )
+                            }
+                            DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
+                                if (hasFilterSheet) {
+                                    DropdownMenuItem(
+                                        text = { Text("Filter") },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.FilterList,
+                                                null,
+                                                tint = if (currentFilter.hasFacets) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                                            )
+                                        },
+                                        onClick = {
+                                            moreMenu = false
+                                            filterSheet = true
+                                        },
+                                    )
+                                }
+                                if (onOpenCollections != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Collections") },
+                                        leadingIcon = { Icon(Icons.Rounded.Dashboard, null) },
+                                        onClick = {
+                                            moreMenu = false
+                                            onOpenCollections()
+                                        },
+                                    )
+                                }
+                                if (onOpenReadLists != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("Read lists") },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ListAlt, null) },
+                                        onClick = {
+                                            moreMenu = false
+                                            onOpenReadLists()
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 },
             )
