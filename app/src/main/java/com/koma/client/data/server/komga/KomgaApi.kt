@@ -1,7 +1,9 @@
 package com.koma.client.data.server.komga
 
 import com.koma.client.data.server.komga.dto.KomgaBookDto
+import com.koma.client.data.server.komga.dto.KomgaCollectionDto
 import com.koma.client.data.server.komga.dto.KomgaLibraryDto
+import com.koma.client.data.server.komga.dto.KomgaReadListDto
 import com.koma.client.data.server.komga.dto.KomgaPageDto
 import com.koma.client.data.server.komga.dto.KomgaPageWrapper
 import com.koma.client.data.server.komga.dto.KomgaReadProgressUpdateDto
@@ -15,7 +17,7 @@ import retrofit2.http.Query
 
 interface KomgaApi {
 
-    @GET("api/v1/users/me")
+    @GET("api/v2/users/me")
     suspend fun getMe(): KomgaUserDto
 
     @GET("api/v1/libraries")
@@ -24,9 +26,11 @@ interface KomgaApi {
     @GET("api/v1/series")
     suspend fun getSeries(
         @Query("library_id") libraryId: String? = null,
-        @Query("status") readStatus: String? = null,
+        @Query("read_status") readStatus: String? = null,
         @Query("sort") sort: String? = null,
         @Query("search") search: String? = null,
+        @Query("genre") genre: String? = null,
+        @Query("publisher") publisher: String? = null,
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20,
     ): KomgaPageWrapper<KomgaSeriesDto>
@@ -76,6 +80,36 @@ interface KomgaApi {
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20,
     ): KomgaPageWrapper<KomgaBookDto>
+
+    @GET("api/v1/readlists")
+    suspend fun getReadLists(
+        @Query("library_id") libraryId: String? = null,
+        @Query("sort") sort: String? = "name,asc",
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 100,
+    ): KomgaPageWrapper<KomgaReadListDto>
+
+    @GET("api/v1/readlists/{readListId}/books")
+    suspend fun getReadListBooks(
+        @Path("readListId") readListId: String,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 500,
+    ): KomgaPageWrapper<KomgaBookDto>
+
+    @GET("api/v1/collections")
+    suspend fun getCollections(
+        @Query("library_id") libraryId: String? = null,
+        @Query("sort") sort: String? = "name,asc",
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 100,
+    ): KomgaPageWrapper<KomgaCollectionDto>
+
+    @GET("api/v1/collections/{collectionId}/series")
+    suspend fun getCollectionSeries(
+        @Path("collectionId") collectionId: String,
+        @Query("page") page: Int = 0,
+        @Query("size") size: Int = 500,
+    ): KomgaPageWrapper<KomgaSeriesDto>
 
     @GET("api/v1/genres")
     suspend fun getGenres(): List<String>

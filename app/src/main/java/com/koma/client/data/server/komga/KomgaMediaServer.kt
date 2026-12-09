@@ -4,8 +4,10 @@ import com.koma.client.data.auth.CredentialStore
 import com.koma.client.data.server.komga.dto.KomgaReadProgressUpdateDto
 import com.koma.client.di.BaseOkHttpClient
 import com.koma.client.domain.model.Book
+import com.koma.client.domain.model.Collection
 import com.koma.client.domain.model.Library
 import com.koma.client.domain.model.LibraryStats
+import com.koma.client.domain.model.ReadList
 import com.koma.client.domain.model.ReadProgress
 import com.koma.client.domain.model.Series
 import com.koma.client.domain.model.ThumbKind
@@ -73,8 +75,11 @@ class KomgaMediaServer(
     override fun series(libraryId: String, filter: SeriesFilter): Flow<List<Series>> = flow {
         val sort = when (filter.sortBy) {
             com.koma.client.domain.server.SeriesSort.TITLE -> "metadata.titleSort,asc"
+            com.koma.client.domain.server.SeriesSort.TITLE_DESC -> "metadata.titleSort,desc"
             com.koma.client.domain.server.SeriesSort.DATE_ADDED -> "created,desc"
-            com.koma.client.domain.server.SeriesSort.LAST_READ -> "lastModified,desc"
+            com.koma.client.domain.server.SeriesSort.DATE_UPDATED -> "lastModified,desc"
+            com.koma.client.domain.server.SeriesSort.RELEASE_DATE -> "booksMetadata.releaseDate,desc"
+            com.koma.client.domain.server.SeriesSort.LAST_READ -> "readDate,desc"
         }
         val readStatus = when (filter.readStatus) {
             SeriesFilter.ReadStatus.ALL -> null
@@ -84,9 +89,11 @@ class KomgaMediaServer(
         }
         // Load first page; pagination support via Paging3 is deferred
         val page = api.getSeries(
-            libraryId = libraryId,
+            libraryId = libraryId.ifBlank { null },
             readStatus = readStatus,
             sort = sort,
+            genre = filter.genre,
+            publisher = filter.publisher,
             page = 0,
             size = 500,
         )
@@ -125,7 +132,8 @@ class KomgaMediaServer(
         api.updateReadProgress(
             bookId,
             KomgaReadProgressUpdateDto(
-                page = progress.page,
+                // Komga pages are 1-based and validated @Positive.
+                page = progress.page + 1,
                 completed = progress.completed,
             ),
         )
@@ -164,6 +172,10 @@ class KomgaMediaServer(
         return api.getBooks(libraryId = libraryId, readStatus = "READ", sort = "readProgress.readDate,desc", size = 20).content.map { it.toDomain(id, baseUrl) }
     }
 
+    override suspend fun keepReadingBooks(libraryId: String?): List<Book> {
+        return api.getBooks(libraryId = libraryId, readStatus = "IN_PROGRESS", sort = "readProgress.readDate,desc", size = 20).content.map { it.toDomain(id, baseUrl) }
+    }
+
     override suspend fun libraryStats(libraryId: String?): LibraryStats {
         val seriesPage = api.getSeries(libraryId = libraryId, page = 0, size = 0)
         val booksPage = api.getBooks(libraryId = libraryId, page = 0, size = 0)
@@ -181,4 +193,16 @@ class KomgaMediaServer(
 
     override suspend fun availablePublishers(): List<String> =
         runCatching { api.getPublishers() }.getOrDefault(emptyList())
+
+    override suspend fun readLists(libraryId: String?): List<ReadList> =
+        api.getReadLists(libraryId = libraryId?.ifBlank { null }).content.map { it.toDomain(id, baseUrl) }
+
+    override suspend fun readListBooks(readListId: String): List<Book> =
+        api.getReadListBooks(readListId).content.map { it.toDomain(id, baseUrl) }
+
+    override suspend fun collections(libraryId: String?): List<Collection> =
+        api.getCollections(libraryId = libraryId?.ifBlank { null }).content.map { it.toDomain(id, baseUrl) }
+
+    override suspend fun collectionSeries(collectionId: String): List<Series> =
+        api.getCollectionSeries(collectionId).content.map { it.toDomain(id, baseUrl) }
 }
