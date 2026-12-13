@@ -39,6 +39,16 @@ class ReaderPreferences @Inject constructor(
     private val directionKey = stringPreferencesKey("reading_direction")
     private val layoutKey = stringPreferencesKey("page_layout")
     private val keepScreenOnKey = stringPreferencesKey("keep_screen_on")
+    private val tapZonesKey = stringPreferencesKey("tap_zones")
+    private val invertTapsKey = stringPreferencesKey("invert_taps")
+    private val backgroundKey = stringPreferencesKey("reader_background")
+    private val cropBordersKey = stringPreferencesKey("crop_borders")
+    private val doubleTapZoomKey = stringPreferencesKey("double_tap_zoom")
+    private val animatePagesKey = stringPreferencesKey("animate_page_turns")
+    private val showPageNumberKey = stringPreferencesKey("show_page_number")
+    private val volumeKeysKey = stringPreferencesKey("volume_keys")
+    private val showTapHintKey = stringPreferencesKey("show_tap_hint")
+    private val webtoonPaddingKey = stringPreferencesKey("webtoon_padding")
 
     // EPUB reader keys
     private val epubFontFamilyKey = stringPreferencesKey("epub_font_family")
@@ -52,15 +62,15 @@ class ReaderPreferences @Inject constructor(
     // --- Image reader preferences ---
 
     val fitMode: Flow<FitMode> = context.readerDataStore.data.map { prefs ->
-        prefs[fitModeKey]?.let { FitMode.valueOf(it) } ?: FitMode.WIDTH
+        prefs[fitModeKey]?.let { runCatching { FitMode.valueOf(it) }.getOrNull() } ?: FitMode.SCREEN
     }
 
     val readingDirection: Flow<ReadingDirection> = context.readerDataStore.data.map { prefs ->
-        prefs[directionKey]?.let { ReadingDirection.valueOf(it) } ?: ReadingDirection.LTR
+        prefs[directionKey]?.let { runCatching { ReadingDirection.valueOf(it) }.getOrNull() } ?: ReadingDirection.LTR
     }
 
     val pageLayout: Flow<PageLayout> = context.readerDataStore.data.map { prefs ->
-        prefs[layoutKey]?.let { PageLayout.valueOf(it) } ?: PageLayout.SINGLE
+        prefs[layoutKey]?.let { runCatching { PageLayout.valueOf(it) }.getOrNull() } ?: PageLayout.SINGLE
     }
 
     val keepScreenOn: Flow<Boolean> = context.readerDataStore.data.map { prefs ->
@@ -82,6 +92,38 @@ class ReaderPreferences @Inject constructor(
     suspend fun setKeepScreenOn(on: Boolean) {
         context.readerDataStore.edit { it[keepScreenOnKey] = on.toString() }
     }
+
+    /** One snapshot of every image-reader preference. */
+    val imageConfig: Flow<ImageReaderConfig> = context.readerDataStore.data.map { p ->
+        val d = ImageReaderConfig()
+        ImageReaderConfig(
+            fitMode = p[fitModeKey]?.let { runCatching { FitMode.valueOf(it) }.getOrNull() } ?: d.fitMode,
+            readingDirection = p[directionKey]?.let { runCatching { ReadingDirection.valueOf(it) }.getOrNull() } ?: d.readingDirection,
+            pageLayout = p[layoutKey]?.let { runCatching { PageLayout.valueOf(it) }.getOrNull() } ?: d.pageLayout,
+            keepScreenOn = p[keepScreenOnKey]?.toBooleanStrictOrNull() ?: d.keepScreenOn,
+            tapZones = p[tapZonesKey]?.let { runCatching { TapZoneLayout.valueOf(it) }.getOrNull() } ?: d.tapZones,
+            invertTaps = p[invertTapsKey]?.toBooleanStrictOrNull() ?: d.invertTaps,
+            background = p[backgroundKey]?.let { runCatching { ReaderBackground.valueOf(it) }.getOrNull() } ?: d.background,
+            cropBorders = p[cropBordersKey]?.toBooleanStrictOrNull() ?: d.cropBorders,
+            doubleTapZoom = p[doubleTapZoomKey]?.toBooleanStrictOrNull() ?: d.doubleTapZoom,
+            animatePageTurns = p[animatePagesKey]?.toBooleanStrictOrNull() ?: d.animatePageTurns,
+            showPageNumber = p[showPageNumberKey]?.toBooleanStrictOrNull() ?: d.showPageNumber,
+            volumeKeys = p[volumeKeysKey]?.toBooleanStrictOrNull() ?: d.volumeKeys,
+            showTapHint = p[showTapHintKey]?.toBooleanStrictOrNull() ?: d.showTapHint,
+            webtoonPadding = p[webtoonPaddingKey]?.toIntOrNull()?.coerceIn(0, 25) ?: d.webtoonPadding,
+        )
+    }
+
+    suspend fun setTapZones(v: TapZoneLayout) = context.readerDataStore.edit { it[tapZonesKey] = v.name }
+    suspend fun setInvertTaps(v: Boolean) = context.readerDataStore.edit { it[invertTapsKey] = v.toString() }
+    suspend fun setBackground(v: ReaderBackground) = context.readerDataStore.edit { it[backgroundKey] = v.name }
+    suspend fun setCropBorders(v: Boolean) = context.readerDataStore.edit { it[cropBordersKey] = v.toString() }
+    suspend fun setDoubleTapZoom(v: Boolean) = context.readerDataStore.edit { it[doubleTapZoomKey] = v.toString() }
+    suspend fun setAnimatePageTurns(v: Boolean) = context.readerDataStore.edit { it[animatePagesKey] = v.toString() }
+    suspend fun setShowPageNumber(v: Boolean) = context.readerDataStore.edit { it[showPageNumberKey] = v.toString() }
+    suspend fun setVolumeKeys(v: Boolean) = context.readerDataStore.edit { it[volumeKeysKey] = v.toString() }
+    suspend fun setShowTapHint(v: Boolean) = context.readerDataStore.edit { it[showTapHintKey] = v.toString() }
+    suspend fun setWebtoonPadding(v: Int) = context.readerDataStore.edit { it[webtoonPaddingKey] = v.coerceIn(0, 25).toString() }
 
     // --- EPUB reader preferences ---
 

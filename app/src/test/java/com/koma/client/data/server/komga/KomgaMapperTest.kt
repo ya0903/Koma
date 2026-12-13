@@ -112,7 +112,8 @@ class KomgaMapperTest {
         val dto = KomgaReadProgressDto(page = 15, completed = false)
         val result = dto.toDomain("b1")
         assertThat(result.bookId).isEqualTo("b1")
-        assertThat(result.page).isEqualTo(15)
+        // Komga is 1-based, Koma 0-based
+        assertThat(result.page).isEqualTo(14)
         assertThat(result.completed).isFalse()
     }
 }

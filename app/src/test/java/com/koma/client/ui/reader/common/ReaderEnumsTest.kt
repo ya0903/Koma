@@ -20,7 +20,7 @@ class ReaderEnumsTest {
     @Test
     fun pageLayout_has_all_variants() {
         assertThat(PageLayout.entries.map { it.name }.toSet())
-            .containsExactly("SINGLE", "DOUBLE")
+            .containsExactly("SINGLE", "DOUBLE", "AUTO")
     }
 
     @Test

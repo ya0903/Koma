@@ -1,8 +1,10 @@
 package com.koma.client.domain.server
 
 import com.koma.client.domain.model.Book
+import com.koma.client.domain.model.Collection
 import com.koma.client.domain.model.Library
 import com.koma.client.domain.model.LibraryStats
+import com.koma.client.domain.model.ReadList
 import com.koma.client.domain.model.ReadProgress
 import com.koma.client.domain.model.Series
 import com.koma.client.domain.model.ThumbKind
@@ -45,10 +47,25 @@ interface MediaServer {
     suspend fun recentlyReleasedBooks(libraryId: String? = null): List<Book>
     suspend fun recentlyReadBooks(libraryId: String? = null): List<Book>
 
+    /** Books with progress that are not finished, most recently read first. */
+    suspend fun keepReadingBooks(libraryId: String? = null): List<Book> = emptyList()
+
     /** Returns series count and book count for the given library (null = all libraries). */
     suspend fun libraryStats(libraryId: String?): LibraryStats
 
     suspend fun availableGenres(): List<String>
     suspend fun availableTags(): List<String>
     suspend fun availablePublishers(): List<String>
+
+    /** Read lists (ordered cross-series book lists). Empty for backends that lack them. */
+    suspend fun readLists(libraryId: String? = null): List<ReadList> = emptyList()
+
+    /** Books in a read list, in list order. */
+    suspend fun readListBooks(readListId: String): List<Book> = emptyList()
+
+    /** Collections (named groups of series). Empty for backends that lack them. */
+    suspend fun collections(libraryId: String? = null): List<Collection> = emptyList()
+
+    /** Series in a collection, in collection order. */
+    suspend fun collectionSeries(collectionId: String): List<Series> = emptyList()
 }

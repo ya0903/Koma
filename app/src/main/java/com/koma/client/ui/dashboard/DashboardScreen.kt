@@ -1,6 +1,9 @@
 package com.koma.client.ui.dashboard
 
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,57 +15,50 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
-import com.koma.client.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import coil3.compose.AsyncImage
 import com.koma.client.data.server.MediaServerRegistry
 import com.koma.client.domain.model.Book
 import com.koma.client.domain.model.Library
@@ -71,12 +67,23 @@ import com.koma.client.domain.model.MediaType
 import com.koma.client.domain.model.Series
 import com.koma.client.domain.repo.ServerRepository
 import com.koma.client.domain.server.MediaServer
+import com.koma.client.ui.components.BookPoster
+import com.koma.client.ui.components.ContinueHeroCard
+import com.koma.client.ui.components.SectionHeader
+import com.koma.client.ui.components.SeriesPoster
+import com.koma.client.ui.components.ShimmerBox
+import com.koma.client.ui.settings.AppearancePreferences
+import com.koma.client.ui.settings.AppearanceState
+import com.koma.client.ui.settings.HomeSection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -84,6 +91,7 @@ data class DashboardUiState(
     val loading: Boolean = true,
     val libraries: List<Library> = emptyList(),
     val selectedLibraryId: String? = null,
+    val keepReadingBooks: List<Book> = emptyList(),
     val onDeckBooks: List<Book> = emptyList(),
     val recentlyReleasedBooks: List<Book> = emptyList(),
     val recentlyAddedBooks: List<Book> = emptyList(),
@@ -104,7 +112,11 @@ data class DashboardUiState(
 class DashboardViewModel @Inject constructor(
     private val serverRepo: ServerRepository,
     private val registry: MediaServerRegistry,
+    appearancePrefs: AppearancePreferences,
 ) : ViewModel() {
+
+    val appearance: StateFlow<AppearanceState> =
+        appearancePrefs.state.stateIn(viewModelScope, SharingStarted.Eagerly, AppearanceState())
 
     private val _state = MutableStateFlow(DashboardUiState())
     val state: StateFlow<DashboardUiState> = _state.asStateFlow()
@@ -180,25 +192,36 @@ class DashboardViewModel @Inject constructor(
                 }
                 val mediaServer = registry.get(server)
 
-                val libraries = mediaServer.libraries().first()
-                val onDeck = mediaServer.onDeckBooks(libraryId)
-                val recentlyReleasedBooks = mediaServer.recentlyReleasedBooks(libraryId)
-                val recentlyAddedBooks = mediaServer.recentlyAddedBooks(libraryId)
-                val recentlyAddedSeries = mediaServer.recentlyAddedSeries(libraryId)
-                val recentlyUpdatedSeries = mediaServer.recentlyUpdatedSeries(libraryId)
-                val recentlyReadBooks = mediaServer.recentlyReadBooks(libraryId)
-
-                // Server-side filtering is used — no client-side filter needed
-                _state.value = _state.value.copy(
-                    loading = false,
-                    libraries = libraries,
-                    onDeckBooks = onDeck,
-                    recentlyReleasedBooks = recentlyReleasedBooks,
-                    recentlyAddedBooks = recentlyAddedBooks,
-                    recentlyAddedSeries = recentlyAddedSeries,
-                    recentlyUpdatedSeries = recentlyUpdatedSeries,
-                    recentlyReadBooks = recentlyReadBooks,
-                )
+                // Fire every row in parallel — sequential awaits made the dashboard take
+                // ~7 round-trips to appear on slow links.
+                val loaded = coroutineScope {
+                    val librariesD = async { mediaServer.libraries().first() }
+                    val keepReadingD = async { runCatching { mediaServer.keepReadingBooks(libraryId) }.getOrDefault(emptyList()) }
+                    val onDeckD = async { mediaServer.onDeckBooks(libraryId) }
+                    val releasedD = async { mediaServer.recentlyReleasedBooks(libraryId) }
+                    val addedBooksD = async { mediaServer.recentlyAddedBooks(libraryId) }
+                    val addedSeriesD = async { mediaServer.recentlyAddedSeries(libraryId) }
+                    val updatedSeriesD = async { mediaServer.recentlyUpdatedSeries(libraryId) }
+                    val readD = async { mediaServer.recentlyReadBooks(libraryId) }
+                    val onDeck = onDeckD.await()
+                    val keepReading = keepReadingD.await().ifEmpty {
+                        // Servers without an in-progress query: fall back to started on-deck books.
+                        onDeck.filter { it.readProgress != null && !it.readProgress.completed }
+                    }
+                    _state.value.copy(
+                        loading = false,
+                        libraries = librariesD.await(),
+                        keepReadingBooks = keepReading,
+                        onDeckBooks = onDeck.filter { b -> keepReading.none { it.id == b.id } },
+                        recentlyReleasedBooks = releasedD.await(),
+                        recentlyAddedBooks = addedBooksD.await(),
+                        recentlyAddedSeries = addedSeriesD.await(),
+                        recentlyUpdatedSeries = updatedSeriesD.await(),
+                        recentlyReadBooks = readD.await(),
+                    )
+                }
+                _state.value = loaded
+                val libraries = loaded.libraries
 
                 // Load library stats and filter metadata in background
                 loadLibraryStatsAndMeta(mediaServer, libraries)
@@ -256,21 +279,15 @@ fun DashboardScreen(
     viewModel: DashboardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var libraryMenuExpanded by remember { mutableStateOf(false) }
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     var searchVisible by remember { mutableStateOf(false) }
     var filterSheetVisible by remember { mutableStateOf(false) }
     val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
 
     val filters = state.searchFilters
     val searchActive = searchVisible && (filters.query.isNotBlank() || filters.activeFilterCount > 0)
-
-    val selectedLibraryName = when (val id = state.selectedLibraryId) {
-        null -> "All Libraries"
-        else -> state.libraries.find { it.id == id }?.name ?: "All Libraries"
-    }
-
     val effectiveLibraryId = state.selectedLibraryId ?: "all"
+    val posterWidth = appearance.coverSize.carouselWidthDp.dp
 
     if (filterSheetVisible) {
         SearchFilterSheet(
@@ -284,543 +301,409 @@ fun DashboardScreen(
         )
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                ),
-                title = {
-                    Text(
-                        "Koma",
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                },
-                actions = {
-                    // Search toggle
-                    IconButton(onClick = {
+    PullToRefreshBox(
+        isRefreshing = state.loading && state.libraries.isNotEmpty(),
+        onRefresh = { viewModel.loadDashboard() },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 24.dp),
+        ) {
+            // --- Header -------------------------------------------------------------------
+            item(key = "header") {
+                HomeHeader(
+                    searchVisible = searchVisible,
+                    query = filters.query,
+                    activeFilters = filters.activeFilterCount,
+                    onToggleSearch = {
                         searchVisible = !searchVisible
-                        if (!searchVisible) {
-                            // Clear query but keep sort/filter preferences
-                            viewModel.updateFilters(filters.copy(query = ""))
-                        }
-                    }) {
-                        Icon(
-                            if (searchVisible) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = if (searchVisible) "Close search" else "Search",
+                        if (!searchVisible) viewModel.updateFilters(filters.copy(query = ""))
+                    },
+                    onQueryChange = { viewModel.updateFilters(filters.copy(query = it)) },
+                    onOpenFilters = { filterSheetVisible = true },
+                )
+            }
+
+            // --- Library scope chips ------------------------------------------------------
+            if (state.libraries.size > 1) {
+                item(key = "libraries") {
+                    LibraryChips(
+                        libraries = state.libraries,
+                        stats = state.libraryStats,
+                        selectedId = state.selectedLibraryId,
+                        onSelect = viewModel::selectLibrary,
+                    )
+                }
+            }
+
+            when {
+                state.error != null && !state.loading -> item(key = "error") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Couldn't reach the server", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            state.error!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        TextButton(onClick = { viewModel.loadDashboard() }) { Text("Retry") }
                     }
-                    // Filter button — shown only when search is visible
-                    if (searchVisible) {
-                        BadgedBox(
-                            badge = {
-                                if (filters.activeFilterCount > 0) {
-                                    Badge { Text(filters.activeFilterCount.toString()) }
+                }
+
+                state.loading && state.libraries.isEmpty() -> item(key = "skeleton") { HomeSkeleton(posterWidth) }
+
+                searchActive -> searchResults(
+                    results = state.searchResultSeries,
+                    query = filters.query,
+                    loading = state.loading,
+                    blurUnread = appearance.blurUnreadCovers,
+                    onSeriesClick = onSeriesClick,
+                )
+
+                else -> {
+                    var anything = false
+                    appearance.homeSections.filter { it.visible }.forEach { cfg ->
+                        when (cfg.section) {
+                            HomeSection.KEEP_READING -> if (state.keepReadingBooks.isNotEmpty()) {
+                                anything = true
+                                item(key = "keep") {
+                                    KeepReadingPager(state.keepReadingBooks) { onBookClick(it.id, it.mediaType) }
                                 }
-                            },
-                        ) {
-                            IconButton(onClick = { filterSheetVisible = true }) {
-                                Icon(
-                                    ImageVector.vectorResource(id = R.drawable.ic_filter),
-                                    contentDescription = "Filters",
+                            }
+                            HomeSection.ON_DECK -> if (state.onDeckBooks.isNotEmpty()) {
+                                anything = true
+                                bookRow("ondeck", "On deck", "Up next", state.onDeckBooks, posterWidth, appearance, onBookClick)
+                            }
+                            HomeSection.RECENTLY_ADDED_SERIES -> if (state.recentlyAddedSeries.isNotEmpty()) {
+                                anything = true
+                                seriesRow("newseries", "New series", "Just added", state.recentlyAddedSeries, posterWidth, appearance, onSeriesClick) {
+                                    onSeeAll(effectiveLibraryId)
+                                }
+                            }
+                            HomeSection.RECENTLY_UPDATED_SERIES -> if (state.recentlyUpdatedSeries.isNotEmpty()) {
+                                anything = true
+                                seriesRow("updseries", "Updated series", "Fresh chapters", state.recentlyUpdatedSeries, posterWidth, appearance, onSeriesClick) {
+                                    onSeeAll(effectiveLibraryId)
+                                }
+                            }
+                            HomeSection.RECENTLY_ADDED_BOOKS -> if (state.recentlyAddedBooks.isNotEmpty()) {
+                                anything = true
+                                bookRow("newbooks", "New books", null, state.recentlyAddedBooks, posterWidth, appearance, onBookClick)
+                            }
+                            HomeSection.RECENTLY_RELEASED_BOOKS -> if (state.recentlyReleasedBooks.isNotEmpty()) {
+                                anything = true
+                                bookRow("released", "Recently released", null, state.recentlyReleasedBooks, posterWidth, appearance, onBookClick)
+                            }
+                            HomeSection.RECENTLY_READ -> if (state.recentlyReadBooks.isNotEmpty()) {
+                                anything = true
+                                bookRow("read", "Read again", "History", state.recentlyReadBooks, posterWidth, appearance, onBookClick)
+                            }
+                        }
+                    }
+                    if (!anything && !state.loading) {
+                        item(key = "empty") {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(48.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "Nothing here yet — add some books to your server.",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
-                    // Library filter dropdown
-                    Box {
-                        IconButton(onClick = { libraryMenuExpanded = true }) {
-                            Icon(
-                                ImageVector.vectorResource(id = R.drawable.ic_library),
-                                contentDescription = "Libraries: $selectedLibraryName",
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = libraryMenuExpanded,
-                            onDismissRequest = { libraryMenuExpanded = false },
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            // Header
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        "Libraries",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        ),
-                                    )
-                                },
-                                onClick = {},
-                                enabled = false,
-                            )
-                            HorizontalDivider()
-                            // All Libraries with counts
-                            val allStats = state.libraryStats[null]
-                            DropdownMenuItem(
-                                text = {
-                                    LibraryMenuItemContent(
-                                        name = "All Libraries",
-                                        stats = allStats,
-                                        isSelected = state.selectedLibraryId == null,
-                                    )
-                                },
-                                trailingIcon = if (state.selectedLibraryId == null) {
-                                    {
-                                        Icon(
-                                            Icons.Filled.Check,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                } else null,
-                                onClick = {
-                                    libraryMenuExpanded = false
-                                    viewModel.selectLibrary(null)
-                                },
-                            )
-                            HorizontalDivider()
-                            // Individual libraries with counts
-                            state.libraries.forEach { library ->
-                                val isSelected = state.selectedLibraryId == library.id
-                                val libStats = state.libraryStats[library.id]
-                                DropdownMenuItem(
-                                    text = {
-                                        LibraryMenuItemContent(
-                                            name = library.name,
-                                            stats = libStats,
-                                            isSelected = isSelected,
-                                        )
-                                    },
-                                    trailingIcon = if (isSelected) {
-                                        {
-                                            Icon(
-                                                Icons.Filled.Check,
-                                                contentDescription = "Selected",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                    } else null,
-                                    onClick = {
-                                        libraryMenuExpanded = false
-                                        viewModel.selectLibrary(library.id)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        when {
-            state.error != null && !state.loading -> {
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeHeader(
+    searchVisible: Boolean,
+    query: String,
+    activeFilters: Int,
+    onToggleSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenFilters: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                Text("Koma", style = MaterialTheme.typography.headlineLarge)
                 Box(
                     Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(state.error!!, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { viewModel.loadDashboard() }) {
-                            Text("Retry")
-                        }
-                    }
+                        .padding(start = 3.dp, bottom = 9.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.tertiary),
+                )
+            }
+            if (searchVisible) {
+                BadgedBox(badge = { if (activeFilters > 0) Badge { Text("$activeFilters") } }) {
+                    IconButton(onClick = onOpenFilters) { Icon(Icons.Rounded.Tune, "Filters") }
                 }
             }
-            else -> {
-                val searchQuery = filters.query
-
-                val filteredAddedSeries = if (searchQuery.isBlank()) state.recentlyAddedSeries
-                    else state.recentlyAddedSeries.filter { it.title.contains(searchQuery, ignoreCase = true) }
-                val filteredUpdatedSeries = if (searchQuery.isBlank()) state.recentlyUpdatedSeries
-                    else state.recentlyUpdatedSeries.filter { it.title.contains(searchQuery, ignoreCase = true) }
-                val filteredOnDeck = if (searchQuery.isBlank()) state.onDeckBooks
-                    else state.onDeckBooks.filter { it.title.contains(searchQuery, ignoreCase = true) }
-                val filteredReleasedBooks = if (searchQuery.isBlank()) state.recentlyReleasedBooks
-                    else state.recentlyReleasedBooks.filter { it.title.contains(searchQuery, ignoreCase = true) }
-                val filteredAddedBooks = if (searchQuery.isBlank()) state.recentlyAddedBooks
-                    else state.recentlyAddedBooks.filter { it.title.contains(searchQuery, ignoreCase = true) }
-                val filteredReadBooks = if (searchQuery.isBlank()) state.recentlyReadBooks
-                    else state.recentlyReadBooks.filter { it.title.contains(searchQuery, ignoreCase = true) }
-
-                PullToRefreshBox(
-                    isRefreshing = state.loading,
-                    onRefresh = { viewModel.loadDashboard() },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(padding),
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        // Search bar pinned above scroll
-                        if (searchVisible) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                TextField(
-                                    value = searchQuery,
-                                    onValueChange = { viewModel.updateFilters(filters.copy(query = it)) },
-                                    placeholder = { Text("Search...", style = MaterialTheme.typography.bodyMedium) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(24.dp),
-                                    colors = TextFieldDefaults.colors(
-                                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        focusedIndicatorColor = Color.Transparent,
-                                        unfocusedIndicatorColor = Color.Transparent,
-                                    ),
-                                    textStyle = MaterialTheme.typography.bodyMedium,
-                                    leadingIcon = {
-                                        Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    },
-                                    trailingIcon = if (searchQuery.isNotEmpty()) {
-                                        {
-                                            IconButton(onClick = { viewModel.updateFilters(filters.copy(query = "")) }) {
-                                                Icon(Icons.Filled.Close, contentDescription = "Clear", modifier = Modifier.size(18.dp))
-                                            }
-                                        }
-                                    } else null,
-                                )
-                            }
-                        }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 8.dp),
-                    ) {
-
-                        if (searchActive) {
-                            // Show search/filter results grid
-                            val results = state.searchResultSeries
-                            if (results.isEmpty() && !state.loading) {
-                                item {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(48.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            "No results for \"$searchQuery\"",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            } else {
-                                items(results.chunked(3)) { chunk ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        chunk.forEach { series ->
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                SeriesCard(
-                                                    series = series,
-                                                    onClick = { onSeriesClick(series.id) },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                )
-                                            }
-                                        }
-                                        // Fill remaining slots if chunk < 3
-                                        repeat(3 - chunk.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            // Normal carousel view
-
-                            // 1. On Deck
-                            if (filteredOnDeck.isNotEmpty()) {
-                                item {
-                                    DashboardSection(
-                                        title = "On Deck",
-                                        onSeeAll = { onSeeAll(effectiveLibraryId) },
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            items(filteredOnDeck, key = { it.id }) { book ->
-                                                BookCard(
-                                                    book = book,
-                                                    onClick = { onBookClick(book.id, book.mediaType) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 2. Recently Released Books
-                            if (filteredReleasedBooks.isNotEmpty()) {
-                                item {
-                                    DashboardSection(
-                                        title = "Recently Released Books",
-                                        onSeeAll = { onSeeAll(effectiveLibraryId) },
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            items(filteredReleasedBooks, key = { it.id }) { book ->
-                                                BookCard(
-                                                    book = book,
-                                                    onClick = { onBookClick(book.id, book.mediaType) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 3. Recently Added Books
-                            if (filteredAddedBooks.isNotEmpty()) {
-                                item {
-                                    DashboardSection(
-                                        title = "Recently Added Books",
-                                        onSeeAll = { onSeeAll(effectiveLibraryId) },
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            items(filteredAddedBooks, key = { it.id }) { book ->
-                                                BookCard(
-                                                    book = book,
-                                                    onClick = { onBookClick(book.id, book.mediaType) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 4. Recently Added Series
-                            if (filteredAddedSeries.isNotEmpty()) {
-                                item {
-                                    DashboardSection(
-                                        title = "Recently Added Series",
-                                        onSeeAll = { onSeeAll(effectiveLibraryId) },
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            items(filteredAddedSeries, key = { it.id }) { series ->
-                                                SeriesCard(
-                                                    series = series,
-                                                    onClick = { onSeriesClick(series.id) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 5. Recently Updated Series
-                            if (filteredUpdatedSeries.isNotEmpty()) {
-                                item {
-                                    DashboardSection(
-                                        title = "Recently Updated Series",
-                                        onSeeAll = { onSeeAll(effectiveLibraryId) },
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            items(filteredUpdatedSeries, key = { it.id }) { series ->
-                                                SeriesCard(
-                                                    series = series,
-                                                    onClick = { onSeriesClick(series.id) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 6. Recently Read Books
-                            if (filteredReadBooks.isNotEmpty()) {
-                                item {
-                                    DashboardSection(
-                                        title = "Recently Read Books",
-                                        onSeeAll = { onSeeAll(effectiveLibraryId) },
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 16.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            items(filteredReadBooks, key = { it.id }) { book ->
-                                                BookCard(
-                                                    book = book,
-                                                    onClick = { onBookClick(book.id, book.mediaType) },
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Empty state
-                            if (!state.loading &&
-                                filteredOnDeck.isEmpty() &&
-                                filteredReleasedBooks.isEmpty() &&
-                                filteredAddedBooks.isEmpty() &&
-                                filteredAddedSeries.isEmpty() &&
-                                filteredUpdatedSeries.isEmpty() &&
-                                filteredReadBooks.isEmpty()
-                            ) {
-                                item {
-                                    Box(
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(48.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            if (searchQuery.isNotBlank()) "No results for \"$searchQuery\""
-                                            else "No content found",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    } // Column
-                }
+            FilledTonalIconButton(onClick = onToggleSearch) {
+                Icon(if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search, if (searchVisible) "Close search" else "Search")
             }
         }
-    }
-}
-
-@Composable
-private fun LibraryMenuItemContent(
-    name: String,
-    stats: LibraryStats?,
-    isSelected: Boolean,
-) {
-    Column {
-        Text(
-            name,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            ),
-        )
-        if (stats != null) {
-            Text(
-                "%,d series \u2022 %,d books".format(stats.seriesCount, stats.bookCount),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DashboardSection(
-    title: String,
-    onSeeAll: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Column(modifier = Modifier.padding(bottom = 16.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = onSeeAll) {
-                Text("See All")
-            }
-        }
-        content()
-    }
-}
-
-@Composable
-private fun BookCard(
-    book: Book,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .width(120.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Column {
-            AsyncImage(
-                model = book.thumbUrl,
-                contentDescription = book.title,
+        AnimatedVisibility(searchVisible) {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Search series, books, authors…") },
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = if (query.isNotEmpty()) {
+                    { IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Rounded.Close, "Clear") } }
+                } else null,
+                shape = RoundedCornerShape(50),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp),
-                contentScale = ContentScale.Crop,
+                    .padding(top = 8.dp, end = 8.dp),
             )
-            Column(modifier = Modifier.padding(8.dp)) {
-                if (book.seriesTitle.isNotBlank()) {
+        }
+    }
+}
+
+@Composable
+private fun LibraryChips(
+    libraries: List<Library>,
+    stats: Map<String?, LibraryStats>,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+) {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item { LibChip("All", stats[null], selectedId == null) { onSelect(null) } }
+        items(libraries, key = { it.id }) { lib ->
+            LibChip(lib.name, stats[lib.id], selectedId == lib.id) { onSelect(lib.id) }
+        }
+    }
+}
+
+@Composable
+private fun LibChip(name: String, stats: LibraryStats?, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        label = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold)
+                if (stats != null) {
+                    Spacer(Modifier.width(6.dp))
                     Text(
-                        text = book.seriesTitle,
+                        "%,d".format(stats.seriesCount),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.7f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = book.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            }
+        },
+    )
+}
+
+@Composable
+private fun KeepReadingPager(books: List<Book>, onOpen: (Book) -> Unit) {
+    val pagerState = rememberPagerState(pageCount = { books.size })
+    Column(Modifier.padding(top = 8.dp, bottom = 8.dp)) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            pageSpacing = 12.dp,
+        ) { page ->
+            ContinueHeroCard(book = books[page], onClick = { onOpen(books[page]) }, modifier = Modifier.fillMaxWidth())
+        }
+        if (books.size > 1) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                repeat(books.size.coerceAtMost(10)) { i ->
+                    val selected = pagerState.currentPage == i
+                    val w by animateDpAsState(if (selected) 18.dp else 6.dp, label = "dotW")
+                    val c by animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        label = "dotC",
+                    )
+                    Box(
+                        Modifier
+                            .padding(horizontal = 3.dp)
+                            .height(6.dp)
+                            .width(w)
+                            .clip(CircleShape)
+                            .background(c),
+                    )
+                }
             }
         }
     }
 }
 
-@Composable
-private fun SeriesCard(
-    series: Series,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun LazyListScope.bookRow(
+    key: String,
+    title: String,
+    overline: String?,
+    books: List<Book>,
+    posterWidth: androidx.compose.ui.unit.Dp,
+    appearance: AppearanceState,
+    onBookClick: (String, MediaType) -> Unit,
 ) {
-    Card(
-        modifier = modifier
-            .width(120.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Column {
-            AsyncImage(
-                model = series.thumbUrl,
-                contentDescription = series.title,
-                modifier = Modifier
+    item(key = key) {
+        Column(Modifier.padding(top = 12.dp)) {
+            SectionHeader(title = title, overline = overline)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(books, key = { it.id }) { book ->
+                    BookPoster(
+                        book = book,
+                        width = posterWidth,
+                        blurUnread = appearance.blurUnreadCovers,
+                        onClick = { onBookClick(book.id, book.mediaType) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.seriesRow(
+    key: String,
+    title: String,
+    overline: String?,
+    series: List<Series>,
+    posterWidth: androidx.compose.ui.unit.Dp,
+    appearance: AppearanceState,
+    onSeriesClick: (String) -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    item(key = key) {
+        Column(Modifier.padding(top = 12.dp)) {
+            SectionHeader(title = title, overline = overline, onSeeAll = onSeeAll)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(series, key = { it.id }) { s ->
+                    SeriesPoster(
+                        series = s,
+                        width = posterWidth,
+                        blurUnread = appearance.blurUnreadCovers,
+                        onClick = { onSeriesClick(s.id) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.searchResults(
+    results: List<Series>,
+    query: String,
+    loading: Boolean,
+    blurUnread: Boolean,
+    onSeriesClick: (String) -> Unit,
+) {
+    if (results.isEmpty()) {
+        if (!loading) item(key = "noresults") {
+            Box(
+                Modifier
                     .fillMaxWidth()
-                    .height(160.dp),
-                contentScale = ContentScale.Crop,
-            )
-            Column(modifier = Modifier.padding(8.dp)) {
+                    .padding(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    text = series.title,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    if (query.isNotBlank()) "No results for \"$query\"" else "No series match these filters",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        return
+    }
+    item(key = "resultsHeader") { SectionHeader(title = "${results.size} results", overline = "Search") }
+    items(results.chunked(3)) { chunk ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            chunk.forEach { s ->
+                SeriesPoster(
+                    series = s,
+                    blurUnread = blurUnread,
+                    onClick = { onSeriesClick(s.id) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun HomeSkeleton(posterWidth: androidx.compose.ui.unit.Dp) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        ShimmerBox(
+            Modifier
+                .fillMaxWidth()
+                .height(196.dp),
+            MaterialTheme.shapes.large,
+        )
+        repeat(2) {
+            Spacer(Modifier.height(28.dp))
+            ShimmerBox(
+                Modifier
+                    .width(140.dp)
+                    .height(22.dp),
+                RoundedCornerShape(6.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                repeat(3) {
+                    ShimmerBox(
+                        Modifier
+                            .width(posterWidth)
+                            .height(posterWidth * 1.5f),
+                    )
+                }
             }
         }
     }

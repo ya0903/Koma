@@ -47,3 +47,9 @@
 -keep class com.koma.client.data.db.entity.** { *; }
 -keep class com.koma.client.data.server.**.dto.** { *; }
 -keep class com.koma.client.work.GithubRelease { *; }
+
+# Tink (security-crypto) references compile-only Error Prone annotations
+-dontwarn com.google.errorprone.annotations.**
+
+# Update checker JSON (GithubRelease is kept above; its asset list needs this too)
+-keep class com.koma.client.work.GithubAsset { *; }
